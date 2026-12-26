@@ -1,5 +1,5 @@
 /* 只快取網頁外殼；帳本資料（跨網域的 POST）不經過這裡 */
-const CACHE = 'ledger-e17dbcb95e';
+const CACHE = 'ledger-45cf86a906';
 const SHELL = ["./", "index.html", "web.js", "config.js", "manifest.webmanifest", "icon-192.png"];
 
 self.addEventListener('install', e => {
