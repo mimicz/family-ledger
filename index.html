@@ -215,6 +215,11 @@ input,select,textarea{font:inherit;color:inherit}
 .order{display:flex;gap:2px}
 .order button{width:34px;height:34px;border-radius:8px;color:var(--ink-2);font-size:14px}
 .order button:active{background:var(--sunk)}
+#busy{position:fixed;inset:0;z-index:95;display:none;place-items:center;background:rgba(30,42,51,.38)}
+#busy.show{display:grid}
+#busy div{display:flex;flex-direction:column;align-items:center;gap:12px;background:var(--card);border-radius:16px;padding:22px 34px;font-weight:600}
+#busy i{width:36px;height:36px;border-radius:50%;border:4px solid var(--indigo-2);border-top-color:var(--indigo);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -236,6 +241,7 @@ input,select,textarea{font:inherit;color:inherit}
 
 <div id="entry" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="busy" role="status" aria-live="assertive"><div><i></i><span></span></div></div>
 <div id="splash"><h1>家庭帳本</h1><p id="splash-msg">正在讀取帳本…</p></div>
 
 <script>
@@ -283,7 +289,25 @@ function sortTx(list) {
 function store(k, v) { try { if (v === undefined) return localStorage.getItem('ledger.' + k); localStorage.setItem('ledger.' + k, v); } catch (e) { return null; } }
 
 let mutations = 0; // 寫入類動作的次數，背景更新時用來判斷資料是否已經過時
+/* 存檔／刪除時蓋上轉圈畫面：讓人知道已經按到了，也避免重複點 */
+let busyCount = 0;
+function busy(msg) {
+  busyCount++;
+  $('#busy span').textContent = msg;
+  $('#busy').classList.add('show');
+}
+function idle() {
+  if (--busyCount > 0) return;
+  busyCount = 0;
+  $('#busy').classList.remove('show');
+}
 function gs(action, payload) {
+  const label = /^delete/.test(action) ? '刪除中…' : /^(save|rename)/.test(action) ? '儲存中…' : '';
+  if (!label) return send(action, payload);
+  busy(label);
+  return send(action, payload).finally(idle);
+}
+function send(action, payload) {
   if (/^(save|delete|import|rename)/.test(action)) mutations++;
   if (window.LedgerWeb) return window.LedgerWeb.call(action, payload); // 獨立網頁版走 fetch
   return new Promise((resolve, reject) => {
@@ -1339,6 +1363,7 @@ ACT['c-save'] = async el => {
   const names = f.subs.map(s => s.name.trim()).filter(Boolean);
   if (new Set(names).size !== names.length) { toast('子分類名稱重複了', 'err'); return; }
   el.disabled = true;
+  busy('儲存中…'); // 分類儲存要連續呼叫好幾次，整段都蓋著
   try {
     if (f.orig && name !== f.orig) await gs('renameCategory', { type: f.type, cat: f.orig, newCat: name });
     for (const s of f.subs) {
@@ -1361,6 +1386,7 @@ ACT['c-save'] = async el => {
     }
     closePanel(); refreshPanels(); renderView(); toast('已儲存分類');
   } catch (e) { fail(e); el.disabled = false; }
+  finally { idle(); }
 };
 
 /* 成員 */
